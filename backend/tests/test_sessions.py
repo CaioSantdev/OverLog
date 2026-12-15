@@ -18,7 +18,7 @@ def start(c):
 
 def payload(session):
     return {'revision': session['revision'], 'mutation_id': str(uuid4()), 'exercises': [
-        {'id': ex['id'], 'sets': [
+        {'id': ex['id'], 'name': ex['name_snapshot'], 'sets': [
             {key: item[key] for key in ('id', 'set_type', 'weight', 'repetitions', 'is_completed')}
             for item in ex['sets']
         ]} for ex in session['exercises']
@@ -83,6 +83,36 @@ def test_save_resume_add_remove_and_finish(client):
     assert c.post('/api/sessions/' + session['id'] + '/finish', json={'revision': saved['revision']}).json() == result
     assert save(c, result, payload(result)).status_code == 409
     assert c.post('/api/sessions/' + session['id'] + '/discard', json={'revision': result['revision']}).status_code == 409
+
+
+def test_adds_exercise_to_session_in_progress(client):
+    c, _ = client
+    sign_in(c)
+    _, session = start(c)
+    data = payload(session)
+    exercise_id, set_id = str(uuid4()), str(uuid4())
+    data['exercises'].append({'id': exercise_id, 'name': 'Rosca martelo', 'sets': [
+        {'id': set_id, 'weight': None, 'repetitions': 10, 'set_type': 'work', 'is_completed': False},
+    ]})
+
+    response = save(c, session, data)
+
+    assert response.status_code == 200
+    saved = response.json()
+    assert saved['exercises'][-1]['id'] == exercise_id
+    assert saved['exercises'][-1]['name_snapshot'] == 'Rosca martelo'
+    assert saved['exercises'][-1]['sets'][0]['id'] == set_id
+    assert saved['exercises'][-1]['position'] == len(session['exercises'])
+
+
+def test_new_session_exercise_requires_name(client):
+    c, _ = client
+    sign_in(c)
+    _, session = start(c)
+    data = payload(session)
+    data['exercises'].append({'id': str(uuid4()), 'name': None, 'sets': []})
+
+    assert save(c, session, data).status_code == 422
 
 
 def test_single_active_session_and_discard(client):

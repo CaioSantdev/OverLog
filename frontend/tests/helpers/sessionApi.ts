@@ -37,7 +37,12 @@ export async function sessionApi(page: Page) {
       writes.push(body);
       session.revision++;
       session.last_mutation_id = body.mutation_id;
-      session.exercises = session.exercises.map((ex: any, index: number) => ({ ...ex, sets: body.exercises[index].sets.map((set: any, position: number) => ({ ...set, position, weight: set.weight === null ? null : Number(set.weight).toFixed(2) })) }));
+      session.exercises = body.exercises.map((input: any, index: number) => ({
+        ...(session.exercises[index] || { id: input.id, name_snapshot: input.name, position: index }),
+        name_snapshot: session.exercises[index]?.name_snapshot || input.name,
+        position: index,
+        sets: input.sets.map((set: any, position: number) => ({ ...set, position, weight: set.weight === null ? null : Number(set.weight).toFixed(2) })),
+      }));
       session.completed_sets = session.exercises.reduce((sum: number, ex: any) => sum + ex.sets.filter((set: any) => set.is_completed).length, 0);
       return respond(session);
     }

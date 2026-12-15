@@ -1,6 +1,27 @@
 import { test, expect } from '@playwright/test';
 import { sessionApi } from './helpers/sessionApi';
 
+test('permite adicionar um exercício enquanto o treino está em andamento', async ({ page }) => {
+  const api = await sessionApi(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: '▶ Iniciar treino', exact: true }).click();
+  await page.getByRole('button', { name: '+ Adicionar exercício', exact: true }).click();
+  await page.getByLabel('Nome do novo exercício', { exact: true }).fill('Rosca martelo');
+  await page.getByRole('button', { name: 'Adicionar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Rosca martelo', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Rosca martelo', exact: true }).locator('..').locator('..').getByText('0 de 3 séries concluídas')).toBeVisible();
+  await expect(page.getByLabel('Carga (kg)', { exact: true }).nth(1)).toHaveValue('0');
+  await page.getByLabel('Carga (kg)', { exact: true }).nth(1).click();
+  await expect(page.getByLabel('Carga (kg)', { exact: true }).nth(1)).toHaveJSProperty('selectionStart', 0);
+  await expect(page.getByLabel('Carga (kg)', { exact: true }).nth(1)).toHaveJSProperty('selectionEnd', 1);
+  await page.getByRole('button', { name: 'Salvar andamento', exact: true }).first().click();
+  await expect(page.getByText('Tudo salvo no banco', { exact: true })).toBeVisible();
+  expect(api.writes.at(-1).exercises.at(-1).name).toBe('Rosca martelo');
+  expect(api.writes.at(-1).exercises.at(-1).sets.map((set: any) => [set.set_type, set.weight])).toEqual([
+    ['warmup', '0'], ['work', '0'], ['work', '0'],
+  ]);
+});
+
 test('permite concluir e salvar duas sessões consecutivas de um plano sem carga', async ({ page }) => {
   const api = await sessionApi(page);
   await page.goto('/');

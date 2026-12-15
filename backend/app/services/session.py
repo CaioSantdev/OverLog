@@ -80,8 +80,13 @@ def update_session(db: Session, session: WorkoutSession, data: SessionUpdate):
     if session.last_mutation_id == str(data.mutation_id):
         return session
     check_editable(session, data.revision)
-    if [exercise.id for exercise in data.exercises] != [exercise.id for exercise in session.exercises]:
-        raise HTTPException(422, "Os exercícios da sessão não podem ser substituídos ou reordenados.")
+    existing_ids = [exercise.id for exercise in session.exercises]
+    incoming_ids = [exercise.id for exercise in data.exercises]
+    if incoming_ids[:len(existing_ids)] != existing_ids or len(set(incoming_ids)) != len(incoming_ids):
+        raise HTTPException(422, "Os exercícios existentes não podem ser substituídos ou reordenados.")
+    added = data.exercises[len(existing_ids):]
+    if any(not exercise.name or not exercise.name.strip() for exercise in added):
+        raise HTTPException(422, "Informe o nome dos novos exercícios.")
     received_ids = [str(item.id) for exercise in data.exercises for item in exercise.sets]
     if len(received_ids) != len(set(received_ids)):
         raise HTTPException(422, "Há séries repetidas na sessão.")
@@ -89,7 +94,7 @@ def update_session(db: Session, session: WorkoutSession, data: SessionUpdate):
     for exercise in data.exercises:
         if any(str(item.id) in occupied and occupied[str(item.id)] != exercise.id for item in exercise.sets):
             raise HTTPException(422, "Série inválida para este exercício.")
-    for existing, incoming in zip(session.exercises, data.exercises):
+    for existing, incoming in zip(session.exercises, data.exercises[:len(existing_ids)]):
         previous = {item.id: item for item in existing.sets}
         items = []
         for position, data_set in enumerate(incoming.sets):
@@ -99,6 +104,20 @@ def update_session(db: Session, session: WorkoutSession, data: SessionUpdate):
             item.is_completed = data_set.is_completed
             items.append(item)
         existing.sets = items
+    for position, incoming in enumerate(added, start=len(existing_ids)):
+        session.exercises.append(SessionExercise(
+            id=incoming.id,
+            name_snapshot=incoming.name.strip(),
+            position=position,
+            sets=[PerformedSet(
+                id=str(data_set.id),
+                position=set_position,
+                set_type=data_set.set_type,
+                weight=data_set.weight,
+                repetitions=data_set.repetitions,
+                is_completed=data_set.is_completed,
+            ) for set_position, data_set in enumerate(incoming.sets)],
+        ))
     session.revision += 1
     session.last_mutation_id = str(data.mutation_id)
     db.commit()

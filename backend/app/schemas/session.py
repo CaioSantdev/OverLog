@@ -30,6 +30,7 @@ class SetInput(BaseModel):
 class SessionExerciseInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str
+    name: str | None = Field(default=None, min_length=1, max_length=100)
     sets: list[SetInput] = Field(max_length=60)
 
 

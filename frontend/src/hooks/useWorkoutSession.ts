@@ -98,13 +98,23 @@ export function useWorkoutSession(id: string, userId: string) {
     setStatus('saving'); setError('');
     const promise = (async () => {
       try {
-        const data = await api<WorkoutSession>(`/sessions/${id}`, request.body, 'PUT');
+        // Normalize cached requests too. Older APIs reject names on existing exercises.
+        const existing = new Set(server.current!.exercises.map(ex => ex.id));
+        const exercises = request.body.exercises.map(ex =>
+          existing.has(ex.id) ? { id: ex.id, sets: ex.sets } : ex
+        );
+        const data = await api<WorkoutSession>(`/sessions/${id}`, { ...request.body, exercises }, 'PUT');
         server.current = data; saved.current = request.generation; pending.current = null;
         setSession(data);
         if (saved.current === generation.current) { current.current = sessionDraft(data); setDraft(current.current); }
         persist(); setStatus(saved.current === generation.current ? 'saved' : 'pending');
         return true;
       } catch (e) {
+        if (e instanceof ApiError && e.status === 422) {
+          // A rejected write cannot have committed. Retry from the latest draft.
+          pending.current = null;
+          persist();
+        }
         if (e instanceof ApiError && e.status === 409) { blocked.current = true; setStatus('conflict'); }
         else setStatus('error');
         setError(e instanceof Error ? e.message : 'Erro ao salvar. Seu rascunho está preservado.');

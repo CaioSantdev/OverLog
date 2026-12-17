@@ -78,3 +78,21 @@ test('reenvia carga com vírgula após falha de rede sem perder o rascunho', asy
   await expect(page.getByRole('checkbox')).toBeChecked();
   expect(api.writes).toHaveLength(1);
 });
+
+test('reenvia a série atualizada após 422 sem nome de exercício existente', async ({ page }) => {
+  const api = await sessionApi(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: '▶ Iniciar treino', exact: true }).click();
+  await expect(page.getByLabel('Carga (kg)', { exact: true })).toBeVisible();
+  await page.route('**/api/sessions/session-1', route =>
+    route.fulfill({ status: 422, json: { detail: 'Envio recusado' } }), { times: 1 });
+  const weight = page.getByLabel('Carga (kg)', { exact: true });
+  await weight.fill('10');
+  await expect(page.getByText('Envio recusado')).toBeVisible();
+  await weight.fill('0');
+  await page.getByRole('checkbox', { name: 'Série 1 concluída', exact: true }).check();
+  await expect(page.getByText('Tudo salvo no banco', { exact: true })).toBeVisible();
+  expect(api.writes).toHaveLength(1);
+  expect(api.writes[0].exercises[0]).not.toHaveProperty('name');
+  expect(api.writes[0].exercises[0].sets[0]).toMatchObject({ weight: '0', is_completed: true });
+});
